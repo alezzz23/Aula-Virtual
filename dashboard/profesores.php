@@ -1,0 +1,161 @@
+<?php
+require_once "vistas/parte_superior.php";
+require_once "css/style.php";
+require_once "action/config.php";
+?>
+
+<!--INICIO del cont principal-->
+
+<link rel="stylesheet" href="css/style.php">
+
+<?php
+include('bd.php');
+$rol = $_SESSION["s_idRol"];
+?>
+
+<?php if ($rol == 1) { ?>
+
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand ms-auto" style="color: #fff;" href="index.php"><i class="fas fa-arrow-left"></i></a>
+        <div class="col-md-2">
+            <input type="text" class="form-control" id="buscar" placeholder="Buscar...">
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    <h1>Añadir Profesores</h1>
+    <form action="" name="ejemplo" method="post">
+        <div class="form-group">
+            <input type="text" name="namefull" class="form-control" placeholder="Nombre y Apellido" required>
+            <input type="password" name="clave" class="form-control" placeholder="Clave" required>
+            <input type="number" name="cedula" class="form-control" placeholder="Cedula" required>
+            <input type="email" name="correo" class="form-control" placeholder="Correo" required>
+            <input type="number" name="telefono" class="form-control" placeholder="Telefono" required>
+            <input type="reset" class="btn btn-secondary" value="Cancelar">
+        </div>
+
+        <?php
+        $sql = "SELECT * FROM roles WHERE id = 2";
+        $query = mysqli_query($con, $sql);
+        $data = mysqli_fetch_array($query);
+        $idr = $data['id'];
+        ?>
+
+        <div class="d-grid gap-2 col-12 mx-auto">
+            <button type="submit" class="btn btn-primary mt-3 mb-2" name="profesor">
+                Registrar Usuario <i class="bi bi-arrow-right-circle"></i>
+            </button>
+        </div>
+    </form>
+</div>
+
+<?php
+if (isset($_POST['profesor'])) {
+    $namefull = $_POST['namefull'];
+    $clave = $_POST['clave'];
+    $cedula = $_POST['cedula'];
+    $correo = $_POST['correo'];
+    $phone = $_POST['telefono'];
+    $cargo = $idr;
+
+    // Verificar si la cédula ya está registrada
+    $verificar_cedula = "SELECT * FROM usuarios WHERE cedula = '$cedula'";
+    $resultado_verificar = mysqli_query($con, $verificar_cedula);
+
+    if (mysqli_num_rows($resultado_verificar) > 0) {
+        echo "<center><strong><h3>¡Cédula ya registrada!<br></strong></h3></center>";
+    } else {
+        // Generar un hash seguro para la contraseña
+        $clave_hash = password_hash($clave, PASSWORD_DEFAULT);
+
+        // Insertar el nuevo profesor en la base de datos
+        $insertar = "INSERT INTO usuarios (usuario, cedula, password, correo, telefono, idRol) 
+                     VALUES ('$namefull', '$cedula', '$clave_hash', '$correo', '$phone', '$cargo')";
+        $ejecutar = mysqli_query($con, $insertar);
+
+        if ($ejecutar) {
+            echo "<center><strong><h4>¡INSERCIÓN EXITOSA!<br></strong></h4></center>";
+        } else {
+            echo "<center><strong><h4>Error al registrar el usuario.<br></strong></h4></center>";
+        }
+    }
+}
+?>
+
+<?php
+$sql = "SELECT COUNT(*) AS total FROM usuarios WHERE idRol = 2";
+$query = mysqli_query($con, $sql);
+$row = mysqli_fetch_array($query);
+?>
+
+<h1>Profesores (<?php echo $row['total']; ?>)</h1>
+
+<div class="table-responsive">
+    <table class="table table-bordered table-striped table-hover">
+        <thead>
+            <tr>
+                <th scope="col">Nombre y Apellido</th>
+                <th scope="col">Cedula</th>
+                <th scope="col">Correo</th>
+                <th scope="col">Teléfono</th>
+                <th scope="col">Acción</th>
+            </tr>
+        </thead>
+        <tbody id="tablaProfesores">
+            <?php
+            $sql = "SELECT * FROM usuarios WHERE idRol = 2 ORDER BY usuario ASC";
+            $query = mysqli_query($con, $sql);
+            while ($data = mysqli_fetch_array($query)) { ?>
+                <tr>
+                    <td><?php echo $data['usuario']; ?></td>
+                    <td><?php echo $data['cedula']; ?></td>
+                    <td><?php echo $data['correo']; ?></td>
+                    <td><?php echo $data['telefono']; ?></td>
+                    <td>
+                        <a href="action/usuarios/borrar_profesor.php?id=<?php echo urlencode(encrypt($data['id'], ENCRYPTION_KEY, ENCRYPTION_METHOD)); ?>" class="btn btn-danger">
+                            <i class="bi bi-trash"></i> Borrar
+                        </a>
+                        <a href="modificar_profesor.php?id=<?php echo urlencode(encrypt($data['id'], ENCRYPTION_KEY, ENCRYPTION_METHOD)); ?>" class="btn btn-success">
+                            <i class="bi bi-trash"></i> Modificar
+                        </a>
+                    </td>
+                </tr>
+            <?php } ?>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    document.getElementById('buscar').addEventListener('keyup', function() {
+        var value = this.value.toLowerCase();
+        var rows = document.querySelectorAll('#tablaProfesores tr');
+
+        rows.forEach(function(row) {
+            var nombre = row.cells[0].innerText.toLowerCase();
+            var cedula = row.cells[1].innerText.toLowerCase();
+            var correo = row.cells[2].innerText.toLowerCase();
+            var telefono = row.cells[3].innerText.toLowerCase();
+
+            if (nombre.includes(value) || cedula.includes(value) || correo.includes(value) || telefono.includes(value)) {
+                row.style.display = '';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+    });
+</script>
+
+</body>
+</html>
+
+<?php } else {
+    echo "<h1>No eres Administrador</h1>";
+    echo "<h4>En nombre de Dios te ordeno a salir de aquí >:( </h4>";
+} ?>
+
+<!--FIN del cont principal-->
+<?php require_once "vistas/parte_inferior.php"; ?>

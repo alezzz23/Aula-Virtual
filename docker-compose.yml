@@ -1,0 +1,127 @@
+version: '3.8'
+
+services:
+  # Servicio de la aplicación web
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aula_virtual_web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html
+      - uploads_data:/var/www/html/dashboard/files
+      - logs_data:/var/log/apache2
+    environment:
+      - DB_HOST=database
+      - DB_NAME=${DB_NAME:-aula_virtual}
+      - DB_USER=${DB_USER:-root}
+      - DB_PASSWORD=${DB_PASSWORD:-aulavirtual123}
+      - PHP_UPLOAD_MAX_FILESIZE=50M
+      - PHP_POST_MAX_SIZE=50M
+      - TZ=America/Lima
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - aula_virtual_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Servicio de base de datos MySQL
+  database:
+    image: mysql:8.0
+    container_name: aula_virtual_db
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-aulavirtual123}
+      MYSQL_DATABASE: ${DB_NAME:-aula_virtual}
+      MYSQL_USER: ${DB_USER:-root}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-aulavirtual123}
+      TZ: America/Lima
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./bd/aula_virtual.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/mysql/conf.d:/etc/mysql/conf.d:ro
+    networks:
+      - aula_virtual_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-aulavirtual123}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    command: --default-authentication-plugin=mysql_native_password
+
+  # Servicio phpMyAdmin para administración de BD
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:5.2
+    container_name: aula_virtual_pma
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: database
+      PMA_PORT: 3306
+      PMA_USER: ${DB_USER:-root}
+      PMA_PASSWORD: ${DB_PASSWORD:-aulavirtual123}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-aulavirtual123}
+      UPLOAD_LIMIT: 50M
+      TZ: America/Lima
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - aula_virtual_network
+    volumes:
+      - /sessions
+
+  # Servicio Redis para cache (opcional pero recomendado)
+  redis:
+    image: redis:7-alpine
+    container_name: aula_virtual_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - aula_virtual_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+# Definición de volúmenes persistentes
+volumes:
+  mysql_data:
+    driver: local
+    name: aula_virtual_mysql_data
+  uploads_data:
+    driver: local
+    name: aula_virtual_uploads
+  logs_data:
+    driver: local
+    name: aula_virtual_logs
+  redis_data:
+    driver: local
+    name: aula_virtual_redis_data
+
+# Red personalizada para comunicación entre servicios
+networks:
+  aula_virtual_network:
+    driver: bridge
+    name: aula_virtual_net
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
